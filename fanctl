@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# fanctl — control fan speed on Apple Silicon Macs (Asahi Linux)
+# Requires the fanctl kernel module to be loaded.
+set -euo pipefail
+
+SYS=/sys/module/fanctl/parameters/speed
+
+usage() {
+    cat <<EOF
+Usage: fanctl [COMMAND]
+
+Commands:
+  status          Show current fan speed setting and live RPMs
+  set <0-100>     Set fan speed percent (0 = automatic SMC control)
+  auto            Alias for 'set 0'
+  max             Alias for 'set 100'
+  help            Show this help
+
+Examples:
+  fanctl set 60
+  fanctl status
+  fanctl auto
+EOF
+}
+
+cmd=${1:-status}
+
+case "$cmd" in
+    status)
+        if [ ! -f "$SYS" ]; then
+            echo "fanctl: module not loaded (run: sudo insmod fanctl.ko)" >&2
+            exit 1
+        fi
+        cat "$SYS"
+        echo "--- live sensors ---"
+        sensors 2>/dev/null | grep -i 'Fan ' || true
+        ;;
+    set)
+        if [ $# -ne 2 ]; then
+            echo "usage: fanctl set <0-100>" >&2
+            exit 2
+        fi
+        if [ ! -f "$SYS" ]; then
+            echo "fanctl: module not loaded" >&2
+            exit 1
+        fi
+        echo "$2" | sudo tee "$SYS" >/dev/null
+        "$0" status
+        ;;
+    auto)
+        echo 0 | sudo tee "$SYS" >/dev/null
+        "$0" status
+        ;;
+    max)
+        echo 100 | sudo tee "$SYS" >/dev/null
+        "$0" status
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    *)
+        echo "fanctl: unknown command '$cmd'" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
